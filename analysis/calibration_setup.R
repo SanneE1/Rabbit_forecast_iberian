@@ -24,45 +24,9 @@ extract_lucas <- terra::extract(LUCAS_file, transects)
 
 names(extract_lucas)[2] <- "LUCAS"
 
-summary_cat_lucas <- extract_lucas %>%
-  pivot_longer(
-    cols = starts_with("landC"),
-    names_to = "layer_name",
-    values_to = "percentage"
-  ) %>%
-  mutate(
-    category = as.integer(sub(".*lctype=(\\d+)_.*", "\\1", layer_name)),
-    percentage = ifelse(is.na(percentage), 0, percentage)
-  ) %>%
-  select(ID, category, percentage)
-
-main_cat_lucas <- summary_cat_lucas %>%
-  group_by(ID) %>%
-  slice_max(percentage, n = 1, with_ties = FALSE) %>%
-  ungroup() %>%
-  group_by(category) %>%
-  summarise(
-    cell_count = n(),
-    n_transects = n_distinct(ID),
-    avg_percentage = mean(percentage)
-  ) %>%
-  arrange(category)
-
-percentage_cat_lucas <- summary_cat_lucas %>%
-  group_by(ID, category) %>%
-  summarise(
-    total_percentage = sum(percentage),
-    n_cells = n(),
-    .groups = "drop"
-  ) %>%
-  arrange(ID, category) %>%
-  select(ID, category, total_percentage) %>%
-  pivot_wider(
-    names_from = category,
-    values_from = total_percentage,
-    values_fill = 0,
-    names_prefix = "cat_"
-  )
+extract_lucas %>%
+  group_by(LUCAS) %>% 
+  summarise(n = n())
 
 
 
@@ -83,3 +47,6 @@ df <- expand.grid(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, D, l, s)
 write.table(df, file = "parameter_combinations_calibration.txt",
             col.names = F, row.names = F, quote = F, eol = "\n")
 
+df1 <- expand.grid(D, l, s)
+write.table(df1, file = "parameters_combinations_calibration_CORINE.txt",
+            col.names = F, row.names = F, quote = F, eol = "\n")

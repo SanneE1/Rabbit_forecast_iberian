@@ -1,3 +1,4 @@
+library(dplyr)
 library(ggplot2)
 library(terra)
 library(tidyterra)
@@ -5,9 +6,7 @@ library(rnaturalearth)
 library(sf)
 library(patchwork)
 
-
 source("R/function_compare_maps.R")
-
 
 hab_map <- rast("data/GIS_maps/Rabbit_HabitatMap_LUCAS_2015.asc")
 world <- ne_countries(scale = "medium", returnclass = "sf")
@@ -17,35 +16,98 @@ world_cropped <- world %>%
 
 
 # calibration results ----------------------------------------------------------------------------------------
-calD <- lapply(list.files("results/calibration/", pattern = "donana", full.names = T), read.csv) %>%
-  bind_rows()
 
-calIL <- lapply(list.files("results/calibration/", pattern = "IL", full.names = T), read.csv) %>%
+calD <- lapply(list.files("results/calibration_2004/", pattern = "donana", full.names = T), read.csv) %>%
   bind_rows() %>%
-  mutate(Id = as.numeric(stringr::str_extract(Id, "\\d*$")),
-         diff = sim_KAI - KAI_calc)
+  dplyr::select(-X) %>%
+  mutate(date = as.Date(paste("15", sprintf("%02d", month) , year, sep = "/"), format = "%d/%m/%Y")) 
+
+calIL <- lapply(list.files("results/calibration_2004/", pattern = "IL", full.names = T), function(x) {
+  s <- stringr::str_split(x, pattern = "_", simplify = T)[,c(3:11)]
+  s[9] <- gsub(".csv", "", s[9])
+  df <- read.csv(x)
+  df$rep <- as.numeric(s[9])
+  df$sigma <- as.numeric(s[8])
+  return(df)}) %>%
+  bind_rows() %>%
+  dplyr::select(-X) %>%
+  mutate(date = as.Date(paste("15", sprintf("%02d", month) , year, sep = "/"), format = "%d/%m/%Y"),
+         diff = (sim_KAI - KAI_calc) )
 
 cal_combos <- read.table("results/calibration_param_values.txt")
 cal_combos <- cal_combos[,-9]
-colnames(cal_combos) <- colnames(calD)[c(9:16)]
+colnames(cal_combos) <- colnames(calD)[c(8:15)]
 cal_combos$type <- "IL"  
 cal_combos$type[1:15] <- "D"
 
 calD <- left_join(calD, cal_combos)
 calIL <- left_join(calIL, cal_combos)
 
-ggplot() + 
-  geom_point(data = calD %>% filter(is.na(type)), aes(x = obs_KAI, y = sim_KAI, colour = type))  +
-  geom_point(data = calD %>% filter(!is.na(type)), aes(x = obs_KAI, y = sim_KAI, colour = type)) +
-  scale_colour_discrete(name = "Combination \nselected") +
-  xlab("Observed Kilometer Abundance Index (KAI)") + ylab("simulated KAI") + ggtitle("Donana observational data")
+
 
 ggplot() +
-  geom_point(data = calIL %>% filter(is.na(type)), aes(x = KAI_calc, y = sim_KAI, colour = type)) +
-  geom_point(data = calIL %>% filter(!is.na(type)), aes(x = KAI_calc, y = sim_KAI, colour = type)) +
-  scale_colour_discrete(name = "Combination \nselected") +
-  xlab("Observed Kilometer Abundance Index (KAI)") + ylab("simulated KAI")+ ggtitle("IberLince observational data")
+  geom_line(data = calD %>% filter(is.na(type)), 
+              aes(x = date, y = sim_KAI, group = interaction(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, rep)), colour = "grey") +
+  geom_line(data = calD %>% filter(type == "IL"), 
+              aes(x = date, y = sim_KAI, group = interaction(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, rep)), colour = "darkgreen")+
+  geom_line(data = calD %>% filter(type == "IL"), aes(x = date, y = obs_KAI * 20), colour = "black") +
+  facet_wrap(vars(transect), scales = "free") + ggplot("IberLince") +
+  scale_y_continuous(name = "Simulated KAI",
+                     sec.axis = sec_axis( ~./20 , name = "Observed KAI")) 
+ 
+ggplot() +
+  geom_line(data = calD %>% filter(is.na(type)), 
+            aes(x = date, y = sim_KAI, group = interaction(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, rep)), colour = "grey") +
+  geom_line(data = calD %>% filter(type == "D"), 
+            aes(x = date, y = sim_KAI, group = interaction(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, rep)), colour = "darkblue")+
+  geom_line(data = calD %>% filter(type == "D"), aes(x = date, y = obs_KAI * 20), colour = "black") +
+  facet_wrap(vars(transect), scales = "free") + ggtitle("Donana") +
+  scale_y_continuous(name = "Simulated KAI",
+                     sec.axis = sec_axis( ~./20 , name = "Observed KAI"))
+  
 
+
+(ggplot() +
+    geom_point(data = calIL %>% filter(is.na(type)), aes(x = KAI_calc, y = mean_sim_KAI), colour = "grey") +
+    geom_point(data = calIL %>% filter(type == "IL"), aes(x = KAI_calc, y = mean_sim_KAI), colour = "darkblue") +
+    facet_grid(rows = vars(year)) +
+    scale_colour_discrete(name = "Combination \nselected") +
+    xlab("Observed Kilometer Abundance Index (KAI)") + ylab("mean simulated KAI")+ ggtitle("Selected by IberLince data")
+) + (ggplot() +
+       geom_point(data = calIL %>% filter(is.na(type)), aes(x = KAI_calc, y = mean_sim_KAI), colour = "grey") +
+       geom_point(data = calIL %>% filter(type == "D"), aes(x = KAI_calc, y = mean_sim_KAI), colour = "darkgreen") +
+       facet_grid(rows = vars(year)) +
+       scale_colour_discrete(name = "Combination \nselected") +
+       xlab("Observed Kilometer Abundance Index (KAI)") + ylab("mean simulated KAI")+ ggtitle("Selected by Donana data")
+) + plot_layout(guide = "collect")
+
+
+
+DCI <- calD %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, transect, obs_KAI, year) %>%
+  summarise(mean = mean(sim_KAI, na.rm = T),
+            sd = sd(sim_KAI, na.rm = T),
+            se = sd/sqrt(n()),
+            L95 = mean - (1.96 * se),
+            U95 = mean + (1.96 * se)) %>%
+  mutate(hit = ifelse((obs_KAI > L95) & (obs_KAI < U95), 1, 0 )) %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
+  summarise(cor_pearson = cor(obs_KAI, mean, use = "complete.obs"),
+            cor_spearman = cor(obs_KAI, mean, method = "spearman", use = "complete.obs"),
+            hits = sum(hit, na.rm = T))
+
+ILCI <- calIL %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, Id, KAI_calc) %>%
+  summarise(mean = mean(sim_KAI, na.rm = T),
+            sd = sd(sim_KAI, na.rm = T),
+            se = sd/sqrt(n()),
+            L95 = mean - (1.96 * se),
+            U95 = mean + (1.96 * se)) %>%
+  mutate(hit = ifelse((KAI_calc > L95) & (KAI_calc < U95), 1, 0 ))%>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
+  summarise(cor_pearson = cor(KAI_calc, mean, use = "complete.obs"),
+            cor_spearman = cor(KAI_calc, mean, method = "spearman", use = "complete.obs"),
+            hits = sum(hit, na.rm = T))
 
 
 
@@ -56,25 +118,25 @@ mean_hist <- csvToRaster("results/simulations/Out_hist_sim/Rabbit_Population_dis
 std_hist <- csvToRaster("results/simulations/Out_hist_sim/Rabbit_Population_distribution_2024_6_std.csv", hab_map)
 
 hist_plot <- (ggplot() +
-  geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
-  geom_spatraster(data = mean_hist) +
-  scale_fill_gradientn(colours = c("transparent", "lightgreen", "darkgreen"),
-                       values = c(0, 1/25, 1),
-                       limits = c(0, 25),
-                       na.value = NA) +
-  theme_minimal() +
-  labs(title = "Average population size") +
-  theme(legend.position = "right")) + 
-(ggplot() +
-  geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
-  geom_spatraster(data = std_hist) +
-  scale_fill_gradientn(colours = c("transparent", "lightgreen", "darkgreen"),
-                       values = c(0, 1/25, 1),
-                       limits = c(0, 25),
-                       na.value = NA) +
-  theme_minimal() +
-  labs(title = "Standard deviation") +
-  theme(legend.position = "right")) +
+                geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
+                geom_spatraster(data = mean_hist) +
+                scale_fill_gradientn(colours = c("transparent", "lightgreen", "darkgreen"),
+                                     values = c(0, 1/25, 1),
+                                     limits = c(0, 25),
+                                     na.value = NA) +
+                theme_minimal() +
+                labs(title = "Average population size") +
+                theme(legend.position = "right")) + 
+  (ggplot() +
+     geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
+     geom_spatraster(data = std_hist) +
+     scale_fill_gradientn(colours = c("transparent", "lightgreen", "darkgreen"),
+                          values = c(0, 1/25, 1),
+                          limits = c(0, 25),
+                          na.value = NA) +
+     theme_minimal() +
+     labs(title = "Standard deviation") +
+     theme(legend.position = "right")) +
   plot_layout(guides = "collect")
 
 
@@ -133,7 +195,7 @@ changes <- list("Increase_CI95" = increase_95,
                 "Decrease_CI99" = decrease_99)
 
 Lchange_df <- lapply(names(changes), function(m) {
-
+  
   change <- changes[[m]]
   
   # Extract values where changes is TRUE
@@ -173,7 +235,7 @@ A <- Lchange_df %>%
                           SSP5 == 15 ~ "Urban",
                           SSP5 == 16 ~ "Bare",
                           TRUE ~ NA) 
-         ) %>%
+  ) %>%
   group_by(SSP2, SSP5, type) %>%
   summarise(n = sum(n)) %>%
   pivot_wider(names_from = type, values_from = n) %>%
@@ -193,10 +255,10 @@ sum(A$Decrease_CI95, na.rm = T)
 
 # breeding months
 bd45 <- lapply(list.files("data/model_input/peninsula_CESM1-BGC_rcp45/", pattern = "breeding", full.names = T),
-              function(x) read.table(x, header = T))
+               function(x) read.table(x, header = T))
 
 bd45 <- lapply(bd45, function(x) {
-   rowSums(x[,-c(1,2)])
+  rowSums(x[,-c(1,2)])
 }) %>% bind_cols()
 
 bdm <- apply(bd45, 1, mean)

@@ -35,6 +35,7 @@ Ddf$KIrrCrops = args[6]
 Ddf$DensOpt = args[7]
 Ddf$lambda = args[8]
 Ddf$sigma = args[9]
+Ddf$rep = args[10]
 
 write.csv(Ddf, file.path("results", "calibration", paste0(paste("distance_donana", paste(args[-1], collapse = "_"), sep = "_"), ".csv")))
 
@@ -47,6 +48,7 @@ ILdf$KIrrCrops = args[6]
 ILdf$DensOpt = args[7]
 ILdf$lambda = args[8]
 ILdf$sigma = args[9]
+ILdf$rep = args[10]
 
 write.csv(ILdf, file.path("results", "calibration", paste0(paste("distance_IL", paste(args[-1], collapse = "_"), sep = "_"), ".csv")))
 

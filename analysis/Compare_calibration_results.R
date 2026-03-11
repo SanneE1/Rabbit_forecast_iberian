@@ -2,71 +2,102 @@ library(tidyverse)
 library(lme4)
 
 # Actually compare results
-filesD <- list.files("results/calibration/", pattern = "donana", full.names = T)
-filesIL <- list.files("results/calibration/", pattern = "IL", full.names = T)
+# filesD <- list.files("results/calibration_2018/", pattern = "donana", full.names = T)
+# filesIL <- list.files("results/calibration_2018/", pattern = "IL", full.names = T)
+
+filesD <- list.files("results/calibration_2004/", pattern = "donana", full.names = T)
+filesIL <- list.files("results/calibration_2004/", pattern = "IL", full.names = T)
+
+# filesD <- list.files("results/calibration_CORINE/", pattern = "donana", full.names = T)
+# filesIL <- list.files("results/calibration_CORINE/", pattern = "IL", full.names = T)
 
 dfD <- lapply(filesD, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
-
-dfIL <- lapply(filesIL, function(x) {
-  a <- str_split(x, pattern = "_")
-  b <- read.csv(x, row.names = "X")
-  b$KTrees = as.numeric(a[[1]][3])
-  b$KShrubs = as.numeric(a[[1]][4])
-  b$Kgrass = as.numeric(a[[1]][5])
-  b$KCrops = as.numeric(a[[1]][6])
-  b$KIrrCrops = as.numeric(a[[1]][7])
-  
-  b$DensOpt = as.numeric(a[[1]][8])
-  b$lambda = as.numeric(a[[1]][9])
-  b$sigma = as.numeric(gsub(".csv", replacement = "", x = a[[1]][10]))
-  
-  return(b)
-}) %>% bind_rows()
-
+dfIL <- lapply(filesIL, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
 
 min_yearD = min(dfD$year)
 min_yearIL = min(dfIL$year)
 
-
-mseD <- dfD %>%
+seD <- dfD %>%
   filter(complete.cases(.)) %>%
   group_by(year, month, KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
   summarise(sum_se = sum((obs_KAI_scale - sim_KAI_scale)^2)) %>%
-  mutate(weight = 1 / (1 + exp(0.4 * ((year-min_yearD) - 15)))) %>%
-  rowwise() %>%
-  mutate(wse = sum_se * weight) %>%
   ungroup() %>% group_by( KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>% 
-  summarise(wmse_D = sum(wse)/sum(weight)) %>%
-  arrange(wmse_D)
+  summarise(se_D = sum(sum_se)) %>%
+  arrange(se_D)
 
-
-mseIL <- dfIL %>%
+seIL <- dfIL %>%
   filter(complete.cases(.)) %>%
   group_by(year, month,  KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
   summarise(sum_se = sum((KAI_scale - sim_scale)^2)) %>%
-  mutate(weight = 1 / (1 + exp(0.4 * ((year-min_yearIL) - 15)))) %>%
-  rowwise() %>%
-  mutate(wse = sum_se * weight) %>%
   ungroup() %>% group_by( KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>% 
-  summarise(wmse_IL = sum(wse)/sum(weight)) %>%
-  arrange(wmse_IL)
+  summarise(se_IL = sum(sum_se)) %>%
+  arrange(se_IL)
+
+Dhits <- dfD %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, transect, obs_KAI, year) %>%
+  summarise(mean = mean(sim_KAI, na.rm = T),
+            sd = sd(sim_KAI, na.rm = T),
+            se = sd/sqrt(n()),
+            L95 = mean - (1.96 * se),
+            U95 = mean + (1.96 * se)) %>%
+  mutate(hit = ifelse((obs_KAI > L95) & (obs_KAI < U95), 1, 0 )) %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
+  summarise(hits = sum(hit, na.rm = T),
+            shots = n())
+
+ILhits <- dfIL %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, Id, KAI_calc) %>%
+  summarise(mean = mean(sim_KAI, na.rm = T),
+            sd = sd(sim_KAI, na.rm = T),
+            se = sd/sqrt(n()),
+            L95 = mean - (1.96 * se),
+            U95 = mean + (1.96 * se)) %>%
+  mutate(hit = ifelse((KAI_calc > L95) & (KAI_calc < U95), 1, 0 )) %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
+  summarise(hits = sum(hit, na.rm = T),
+            shots = n())
+
+Dcor <- dfD %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
+  summarise(cor_pearson = cor(obs_KAI, sim_KAI, use = "complete.obs"),
+            cor_spearman = cor(obs_KAI, sim_KAI, method = "spearman", use = "complete.obs"))
+
+ILcor <- dfIL %>%
+  group_by(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma) %>%
+  summarise(cor_pearson = cor(KAI_calc, sim_KAI, use = "complete.obs"),
+            cor_spearman = cor(KAI_calc, sim_KAI, method = "spearman", use = "complete.obs"))
 
 
-head(mseD)
-head(mseIL)
+Dranked <- left_join(seD, Dcor) %>%
+  left_join(., Dhits) %>%
+  arrange(desc(cor_spearman))
+
+ILranked <- left_join(seIL, ILcor) %>%
+  left_join(., ILhits) %>%
+  arrange(desc(cor_spearman))
+
+
 
 # write selected calibration combinations
-df <- rbind(mseD[c(1:15), c(1:8)],
-            mseIL[c(1:15), c(1:8)]) %>%
+df <- rbind(Dranked[c(1:15), c(1:8)],
+            ILranked[c(1:15), c(1:8)]) %>%
   mutate(output_dir = paste(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, sep = "_"))
 
-write.table(df, "results/calibration_param_values.txt", sep = " ", row.names = F, col.names = F, quote = F)
+write.table(df, "results/calibration_param_values_2018.txt", sep = " ", row.names = F, col.names = F, quote = F)
+# write.table(df, "results/calibration_param_values_2004.txt", sep = " ", row.names = F, col.names = F, quote = F)
+# write.table(df, "results/calibration_param_values.txt", sep = " ", row.names = F, col.names = F, quote = F)
+
+write.table(Dranked, "results/calibration_distances_donana_2018.txt", sep = " ", row.names = F, col.names = F, quote = F)
+# write.table(Dranked, "results/calibration_distances_donana_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
+
+write.table(ILranked, "results/calibration_distances_IL_2018.txt", sep = " ", row.names = F, col.names = F, quote = F)
+# write.table(ILranked, "results/calibration_distances_IL_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
 
 
 # create result table for manuscript:
-s <- full_join(mseD, mseIL) %>%
-  mutate(wmse_D = round(wmse_D, 3),
-         wmse_IL = round(wmse_IL, 3))
+s <- full_join(seD, seIL) %>%
+  mutate(se_D = round(se_D, 3),
+         se_IL = round(se_IL, 3))
 
 write.table(head(s %>% arrange(wmse_D), n = 15), "clipboard", sep = "\t", row.names = F, col.names = F)
 write.table(head(s %>% arrange(wmse_IL), n = 15), "clipboard", sep = "\t", row.names = F, col.names = F)

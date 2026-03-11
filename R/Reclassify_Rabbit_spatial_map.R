@@ -3,8 +3,8 @@ library(raster)
 library(ncdf4)
 library(terra)
 
-# corine_raster_path = "data/original_data/U2018_CLC2018_V2020_20u1.tif"
-# output_folder = "data/GIS_maps/"
+corine_raster_path = "data/original_data/U2018_CLC2018_V2020_20u1.tif"
+output_folder = "data/GIS_maps/"
 
 # Load the CORINE raster
 corine_raster <- rast(corine_raster_path)
@@ -21,6 +21,10 @@ peninsula_template <- rast(
   resolution = c(500, 500),
   crs = crs(peninsula)
 )
+
+transects <- vect("data/observation_data/IberLince_conejo_census/transects.shp")
+transects <- project(transects, crs(peninsula_template))
+transects <- buffer(transects, 10000)
 
 ## Historic land cover LANDMAtE ----------------------------------------------------------------------------------
 print("Get the dominant category per raster cell in 2015")
@@ -51,10 +55,6 @@ new_cat <- which.max(new_cat)
 
 writeRaster(new_cat, "data/GIS_maps/Rabbit_HabitatMap_LUCAS_2015.asc", 
             datatype = "INT2S", overwrite = TRUE, NAflag = -9999)
-
-transects <- vect("Z:/Documents/Rabbit_forecast_iberian/data/observation_data/IberLince_conejo_census/transects.shp")
-transects <- project(transects, crs(new_cat))
-transects <- buffer(transects, 10000)
 
 cal_rast <- crop(new_cat, transects)
 
@@ -109,7 +109,6 @@ for (file in landmade_raster_files) {
   }
 }
 
-
 # Nature for Future (Natura Connect) --------------------------------------------------------------------------------------------------
 # 
 # if(!dir.exists(file.path(output_folder, "Nature_For_Future", "N4N"))){
@@ -153,10 +152,27 @@ for (file in landmade_raster_files) {
 # }
 
 
+# CORINE map classifications -----------------------------------------------------------------
+
+# Reclassification table --- Based on Fordham 2013 Table S3
+reclass_mat <- as.matrix(data.frame(
+  old = c(1:44, 48),
+  new = c(rep(0,9), 1, 0,1,0,0, 1,1,1,2,1,1,1,1,0,0,1,2,1,1,2,1,0,2,1,rep(0,12))
+))
+
+reclas_peninsula <- classify(peninsula, reclass_mat)
+
+# Resample instead of project
+reproj_peninsula <- resample(reclas_peninsula, peninsula_template, method = "mode")
+
+writeRaster(reproj_peninsula, "data/GIS_maps/Rabbit_HabitatMap_Fordham_2013.asc", 
+            datatype = "INT2S", overwrite = TRUE, NAflag = -9999)
 
 
+reproj_calibration <- crop(reproj_peninsula, transects)
 
-
+writeRaster(reproj_calibration, "data/GIS_maps/Rabbit_HabitatMap_Fordham_2013_calibration.asc", 
+            datatype = "INT2S", overwrite = TRUE, NAflag = -9999)
 
 
 
