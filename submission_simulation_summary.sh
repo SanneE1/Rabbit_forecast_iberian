@@ -1,10 +1,10 @@
 #!/bin/bash
 #SBATCH --job-name=RabPostProc
-#SBATCH -p generic
+#SBATCH -p memory
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --mem=16G
-#SBATCH --time=01:00:00
+#SBATCH --mem=100G
+#SBATCH --time=06:00:00
 #SBATCH --output=job_reports/Postprocess_output_%j.log
 #SBATCH --error=job_reports/Postprocess_error_%j.log
 

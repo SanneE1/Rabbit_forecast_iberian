@@ -4,6 +4,7 @@
 
 library(dplyr)
 library(ggplot2)
+library(patchwork)
 
 # #--------------------------------------
 # # First function tested
@@ -103,45 +104,57 @@ library(ggplot2)
 # lambda = 0.1
 # sigma = 2.5
 
-disp_prob <- function(dist, dens, dens_opt = 3, lambda = 0.001, sigma = 1) {
+disp_prob <- function(dist, dens, dens_opt = 5, lambda = 0.01, sigma = 1) {
   
   exp(-lambda * (dens - dens_opt)^2) / ((1 + dist)^sigma)
   
 }
 
 # Distance probability
-data.frame(dist = c(0:5), dens = 3) %>%
-  mutate(disp_1 = disp_prob(dist, dens)) %>%
+(expand.grid(dist = c(0:5), dens = 5, sigma = c(0.5, 1, 2.5)) %>%
+  mutate(disp_1 = disp_prob(dist, dens,sigma = sigma)) %>%
   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T)) %>%
   ggplot(.) +
-  geom_line(aes(x = dist, y = disp_1_s)) +
+  geom_line(aes(x = dist, y = disp_1_s, colour = as.factor(sigma))) +
   theme_minimal(base_size = 16) +
-  ylab("probability of \nmoving to cell") + xlab("# of cells distance")
-
+  ylab("probability of \nmoving to a cell") + xlab("Distance (in cells)") +
+  scale_colour_discrete(name = "Sigma")) +
 # Accounting for more cells with more distance
-expand.grid(x = c(-5:5), y = c(-5:5)) %>% rowwise() %>%
+(expand.grid(x = c(-5:5), y = c(-5:5), sigma = c(0.5, 1, 2.5)) %>% 
+  rowwise() %>%
   mutate(dist = max(c(abs(x), abs(y))),
          dens = 3) %>%
-  mutate(disp_1 = disp_prob(dist, dens)) %>% 
-  ungroup() %>% 
+  mutate(disp_1 = disp_prob(dist, dens, sigma = sigma )) %>% 
+  group_by(sigma) %>% 
   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T)) %>%
-  ggplot(., aes(x = dist, y = disp_1_s)) +
+  ggplot(., aes(x = dist, y = disp_1_s, group = as.factor(sigma), colour = as.factor(sigma))) +
   stat_summary(fun = sum, geom = "line") +
   theme_minimal(base_size = 16) +
-  ylab("probability of \nmoving to distance") + xlab("# of cells distance")
+  ylab("Probability of moving \nto a distance") + xlab("Distance (in cells)") + 
+  scale_colour_discrete(name = "Sigma")) +
+  plot_layout(guides = "collect")
 
 # dispersal at same distance with different densities
-data.frame(dist = 1, dens = c(0:15)) %>%
-  mutate(disp_1 = disp_prob(dist, dens)) %>%
+expand.grid(dist = 1, dens = c(0:20), dens_opt = c(0, 5, 10)) %>%
+  mutate(disp_1 = disp_prob(dist, dens, dens_opt = dens_opt)) %>%
+  group_by(dens_opt) %>%
   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T)) %>%
   ggplot(.) +
-  geom_line(aes(x = dens, y = disp_1_s)) +
+  geom_line(aes(x = dens, y = disp_1_s, colour = as.factor(dens_opt))) +
   theme_minimal(base_size = 16) +
-  ylab("probability of \nmoving to cell") + xlab("Rabbit abundance in cell")
+  ylab("probability of \nmoving to cell") + xlab("Rabbit density in cell") +
+  scale_colour_discrete(name = "Dens_opt")
 
-
-
-
+# dispersal at same distance with different densities
+expand.grid(dist = 1, dens = c(0:20), lambda = c(0.01, 0.05, 0.1, 0.4)) %>%
+  mutate(disp_1 = disp_prob(dist, dens, lambda = lambda)) %>%
+  group_by(lambda) %>%
+  mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T)) %>%
+  ggplot(.) +
+  geom_line(aes(x = dens, y = disp_1_s, colour = as.factor(lambda))) +
+  theme_minimal(base_size = 16) +
+  ylab("probability of \nmoving to cell") + xlab("Rabbit abundance in cell") +
+  scale_colour_discrete(name = "Lambda")
 
 
 
