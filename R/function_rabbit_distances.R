@@ -4,7 +4,7 @@ library(sf)
 
 get_sim_data <- function(sim_output, hab_file, transectsD, obs_data) {
   
-  dates <- unique(data.frame(year = obs_data$year, month = obs_data$month))
+  dates <- unique(data.frame(year = obs_data$year, month = obs_data$month)) 
   
   transects <- vect(transectsD)
   vect_length <- terra::perim(transects)/1000  # Perim gives m, but need km for KAI - not that it matters as we're working with relative index

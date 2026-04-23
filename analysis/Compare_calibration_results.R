@@ -2,17 +2,24 @@ library(tidyverse)
 library(lme4)
 
 # Actually compare results
-# filesD <- list.files("results/calibration_2018/", pattern = "donana", full.names = T)
-# filesIL <- list.files("results/calibration_2018/", pattern = "IL", full.names = T)
-
-filesD <- list.files("results/calibration_2004/", pattern = "donana", full.names = T)
-filesIL <- list.files("results/calibration_2004/", pattern = "IL", full.names = T)
-
-# filesD <- list.files("results/calibration_CORINE/", pattern = "donana", full.names = T)
-# filesIL <- list.files("results/calibration_CORINE/", pattern = "IL", full.names = T)
+filesD <- list.files("results/calibration_2004/", pattern = "donana", full.names = T, recursive = T)
+filesIL <- list.files("results/calibration_2004/", pattern = "IL", full.names = T, recursive = T)
 
 dfD <- lapply(filesD, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
-dfIL <- lapply(filesIL, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
+if (file.exists("results/dfIL.csv")) {
+  dfIL <- read.csv("results/dfIL.csv")
+} else {
+  
+  dfIL <- lapply(filesIL, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
+  a <- stringr::str_split(tools::file_path_sans_ext(basename(filesIL)), pattern = "_") 
+  b <- lapply(a, function(x) x[10]) %>% unlist
+  c <- rep(b, each = 2483)
+  dfIL$rep <- dfIL$sigma 
+  dfIL$sigma <- as.numeric(c)
+  
+  write.csv(file = "results/dfIL.csv", dfIL)
+  rm(a,b,c)
+}
 
 min_yearD = min(dfD$year)
 min_yearIL = min(dfIL$year)
@@ -83,15 +90,10 @@ df <- rbind(Dranked[c(1:15), c(1:8)],
             ILranked[c(1:15), c(1:8)]) %>%
   mutate(output_dir = paste(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, sep = "_"))
 
-write.table(df, "results/calibration_param_values_2018.txt", sep = " ", row.names = F, col.names = F, quote = F)
-# write.table(df, "results/calibration_param_values_2004.txt", sep = " ", row.names = F, col.names = F, quote = F)
-# write.table(df, "results/calibration_param_values.txt", sep = " ", row.names = F, col.names = F, quote = F)
+write.table(df, "results/selected_param_combinations_2004.txt", sep = " ", row.names = F, col.names = F, quote = F)
 
-write.table(Dranked, "results/calibration_distances_donana_2018.txt", sep = " ", row.names = F, col.names = F, quote = F)
-# write.table(Dranked, "results/calibration_distances_donana_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
-
-write.table(ILranked, "results/calibration_distances_IL_2018.txt", sep = " ", row.names = F, col.names = F, quote = F)
-# write.table(ILranked, "results/calibration_distances_IL_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
+write.table(Dranked, "results/calibration_distances_donana_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
+write.table(ILranked, "results/calibration_distances_IL_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
 
 
 # create result table for manuscript:
