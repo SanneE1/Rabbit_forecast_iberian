@@ -48,7 +48,7 @@ calculate_BM_cDM <- function(download_location,
   
   # Define breeding probability function
   P_B <- function(Temp, D, delta, W) {
-    1 / (1 + exp(4.542 - (0.605 * Temp) + (0.029 * Temp^2) - (0.006 * D) - (0.017 * delta) - W))
+    1 / (1 + exp(-(-4.542 + (0.605 * Temp) + (-0.029 * Temp^2) + (0.006 * D) + (0.017 * delta) + W)))
   }
   
   # Daylength calculations
@@ -96,16 +96,16 @@ calculate_BM_cDM <- function(download_location,
     ))) - 273.15
     pr_12 <- (read.table(list.files(download_location, full.names = TRUE, recursive = TRUE, 
                                     pattern = paste0("pr_X", year_min - 1, "_12")))[, 1] * 86400 * 30.4)
-  } else if (temperature_type == "ERA5") {    # Precipitation in M, temperature is originally in K, but already converted when extracting values to include decrease with DEM
+  } else if (temperature_type == "ERA5") {    
     tas_11 <- (read.table(list.files(download_location, full.names = TRUE, recursive = TRUE, 
                                      pattern = paste0("tas_", (year_min - 1), "_11")))[, 1]) 
     pr_11 <- read.table(list.files(download_location, full.names = TRUE, recursive = TRUE, 
-                                   pattern = paste0("pr_", (year_min - 1), "_11")))[, 1] * 30.4 * 1000
+                                   pattern = paste0("pr_", (year_min - 1), "_11")))[, 1]
     
     tas_12 <- (read.table(list.files(download_location, full.names = TRUE, recursive = TRUE, 
                                      pattern = paste0("tas_", (year_min - 1), "_12")))[, 1])
     pr_12 <- read.table(list.files(download_location, full.names = TRUE, recursive = TRUE, 
-                                   pattern = paste0("pr_", (year_min - 1), "_12")))[, 1] * 30.4 * 1000
+                                   pattern = paste0("pr_", (year_min - 1), "_12")))[, 1]
   }
   
   # Calculate initial wet/dry conditions
@@ -166,7 +166,7 @@ calculate_BM_cDM <- function(download_location,
           }
           
           tas <- (read.table(tas_file)[, 1]) 
-          pr <- (read.table(pr_file)[, 1]) * 30.4 * 1000
+          pr <- (read.table(pr_file)[, 1])
           
         }
       

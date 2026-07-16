@@ -67,7 +67,6 @@ if(!exists(year) | !exists(half)) {
 }
 
 
-
 if (half == 1) {
   start_date <- paste0(year, "-01-01 00:00")
   end_date   <- paste0(year, "-06-30 23:00")
