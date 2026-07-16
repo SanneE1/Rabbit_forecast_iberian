@@ -1,25 +1,13 @@
-library(tidyverse)
-library(lme4)
+library(dplyr)
+library(stringr)
 
 # Actually compare results
-filesD <- list.files("results/calibration_2004/", pattern = "donana", full.names = T, recursive = T)
-filesIL <- list.files("results/calibration_2004/", pattern = "IL", full.names = T, recursive = T)
+filesD <- list.files("results/calibration/", pattern = "donana", full.names = T)
+filesIL <- list.files("results/calibration/", pattern = "IL", full.names = T)
 
-dfD <- lapply(filesD, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
-if (file.exists("results/dfIL.csv")) {
-  dfIL <- read.csv("results/dfIL.csv")
-} else {
-  
-  dfIL <- lapply(filesIL, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
-  a <- stringr::str_split(tools::file_path_sans_ext(basename(filesIL)), pattern = "_") 
-  b <- lapply(a, function(x) x[10]) %>% unlist
-  c <- rep(b, each = 2483)
-  dfIL$rep <- dfIL$sigma 
-  dfIL$sigma <- as.numeric(c)
-  
-  write.csv(file = "results/dfIL.csv", dfIL)
-  rm(a,b,c)
-}
+
+dfD <- lapply(filesD, function(x) read.csv(x, row.names = "X")) %>% bind_rows() 
+dfIL <- lapply(filesIL, function(x) read.csv(x, row.names = "X")) %>% bind_rows()
 
 min_yearD = min(dfD$year)
 min_yearIL = min(dfIL$year)
@@ -84,16 +72,16 @@ ILranked <- left_join(seIL, ILcor) %>%
   arrange(desc(cor_spearman))
 
 
-
 # write selected calibration combinations
 df <- rbind(Dranked[c(1:15), c(1:8)],
             ILranked[c(1:15), c(1:8)]) %>%
   mutate(output_dir = paste(KTrees, KShrubs, Kgrass, KCrops, KIrrCrops, DensOpt, lambda, sigma, sep = "_"))
 
-write.table(df, "results/selected_param_combinations_2004.txt", sep = " ", row.names = F, col.names = F, quote = F)
+write.table(df, file.path("results" , "calibration_param_values.txt"), sep = " ", row.names = F, col.names = F, quote = F)
 
-write.table(Dranked, "results/calibration_distances_donana_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
-write.table(ILranked, "results/calibration_distances_IL_2004.txt", sep = " ", row.names = F, col.names = T, quote = F)
+write.table(Dranked, file.path("results", "calibration_distances_Donana.txt"), sep = " ", row.names = F, col.names = F, quote = F)
+write.table(ILranked, file.path("results", "calibration_distances_IL.txt"), sep = " ", row.names = F, col.names = F, quote = F)
+
 
 
 # create result table for manuscript:
