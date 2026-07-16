@@ -4,6 +4,11 @@ source("R/Rasterize_output_maps.R")
 
 plot_compare_map <- function(base, year_base, compare,  year_compare, plot_title, hab_map){
   
+  world <- ne_countries(scale = "medium", returnclass = "sf")
+  world_cropped <- world %>%
+    st_transform(crs(hab_map)) %>%
+    st_crop(ext(hab_map))
+  
   mean_0 <- csvToRaster(paste0("results/simulations/", base, "/Rabbit_Population_distribution_", year_base, "_6_mean.csv"), hab_map)
   lower_0_95 <- csvToRaster(paste0("results/simulations/", base, "/Rabbit_Population_distribution_", year_base, "_6_lower_ci.csv"), hab_map)
   upper_0_95 <- csvToRaster(paste0("results/simulations/", base, "/Rabbit_Population_distribution_", year_base, "_6_upper_ci.csv"), hab_map)
@@ -21,13 +26,14 @@ plot_compare_map <- function(base, year_base, compare,  year_compare, plot_title
   
   rel_dif <- (mean_1 - mean_0) / (mean_0 + 0.001)
   # result_10_factor <- as.factor(result_10)
+  # print(minmax(rel_dif))
   
   plot <- ggplot() +
-    geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
+    geom_sf(data = world_cropped, fill = "grey40", color = "grey30", linewidth = 0.3) +
     geom_spatraster(data = mask(rel_dif, sig_10)) +
-    scale_fill_gradientn(colours  = RColorBrewer::brewer.pal(11, "RdYlGn"),
-                         values   = scales::rescale(c(-1, 0, 0, 5)),
-                         limits   = c(-1, 5),
+    scale_fill_gradientn(colours  = RColorBrewer::brewer.pal(11, "RdYlBu"),
+                         values   = scales::rescale(c(-1, 0, 0, 1)),
+                         limits   = c(-1, 1),
                          oob      = scales::squish,
                          na.value = "transparent",
                          name     = "Relative Change\n in density") +

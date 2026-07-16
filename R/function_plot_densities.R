@@ -1,6 +1,6 @@
 plot_two_maps <- function(left_file, left_title, 
                           right_file, right_title,
-                          template_rast, guide_max = 25, save_plot = F, file_name = NA) {
+                          template_rast, guide_max = 16, save_plot = F, file_name = NA) {
   
   world <- ne_countries(scale = "medium", returnclass = "sf")
   world_cropped <- world %>%
@@ -16,6 +16,7 @@ plot_two_maps <- function(left_file, left_title,
                   scale_fill_gradientn(colours = c("transparent", "lightgreen", "darkgreen"),
                                        values = c(0, 1/guide_max, 1),
                                        limits = c(0, guide_max),
+                                       oob = scales::oob_squish,
                                        na.value = NA,
                                        name = "Rabbit/ha") +
                   theme_minimal() +
@@ -27,6 +28,7 @@ plot_two_maps <- function(left_file, left_title,
        scale_fill_gradientn(colours = c("transparent", "lightgreen", "darkgreen"),
                             values = c(0, 1/guide_max, 1),
                             limits = c(0, guide_max),
+                            oob = scales::oob_squish,
                             na.value = NA,
                             name = "Rabbit/ha") +
        theme_minimal() +
@@ -38,5 +40,8 @@ plot_two_maps <- function(left_file, left_title,
     ggsave(two_plot, file = file.path("results", file_name), width = 9, height = 4, dpi = 300)
   }
   
-  return(two_plot)
+  return(list("plot" = two_plot,
+              "left_rast" = left_rast,
+              "right_rast" = right_rast)
+         )
 }

@@ -9,31 +9,27 @@ library(patchwork)
 
 # calibration results ----------------------------------------------------------------------------------------
 
-calD <- lapply(list.files("results/calibration_2004/", pattern = "donana", full.names = T, recursive = T), read.csv) %>%
+calD <- lapply(list.files("results/calibration/", pattern = "donana", full.names = T, recursive = T), read.csv) %>%
   bind_rows() %>%
   dplyr::select(-X) %>%
   mutate(date = as.Date(paste("15", sprintf("%02d", month) , year, sep = "/"), format = "%d/%m/%Y")) 
 
-calIL <- lapply(list.files("results/calibration_2004/", pattern = "IL", full.names = T, recursive = T), function(x) {
-  s <- stringr::str_split(x, pattern = "_", simplify = T)
-  s[13] <- gsub(".csv", "", s[13])
-  df <- read.csv(x)
-  df$rep <- as.numeric(s[13])
-  df$sigma <- as.numeric(s[12])
-  return(df)}) %>%
+calIL <- lapply(list.files("results/calibration/", pattern = "IL", full.names = T, recursive = T), read.csv) %>%
   bind_rows() %>%
   dplyr::select(-X) %>%
   mutate(date = as.Date(paste("15", sprintf("%02d", month) , year, sep = "/"), format = "%d/%m/%Y"),
          diff = (sim_KAI - KAI_calc) )
 
-cal_combos <- read.table("results/selected_param_combinations_2004.txt")
-cal_combos <- cal_combos[,-9]
-colnames(cal_combos) <- colnames(calD)[c(8:15)]
+cal_combos <- read.table("results/calibration_param_values.txt")[,c(1:3)]
+colnames(cal_combos) <- colnames(calD)[c(8:10)]
+cal_combos <- cal_combos %>% mutate(across(c(lambda, sigma), ~ round(., 3)))
 cal_combos$type <- "IL"  
 cal_combos$type[1:15] <- "D"
 
-calD <- left_join(calD, cal_combos)
-calIL <- left_join(calIL, cal_combos)
+calD <- left_join(calD%>% mutate(across(c(lambda, sigma), ~ round(., 3))), 
+                  cal_combos)
+calIL <- left_join(calIL%>% mutate(across(c(lambda, sigma), ~ round(., 3))), 
+                   cal_combos)
 
 calD$type[which(is.na(calD$type))] <- "Not"
 calD$type <- factor(calD$type, levels = c("IL", "D", "Not"))
@@ -128,34 +124,35 @@ ILCI <- calIL %>%
 source("R/function_compare_maps.R")
 source("R/function_plot_densities.R")
 
-hab_map <- rast("data/GIS_maps/Rabbit_HabitatMap_LUCAS_2015.asc")
+hab_map <- rast("data/GIS_maps/Rabbit_HabitatMap_NCsuitability.asc")
 
-hist_plot <- plot_two_maps(left_file = "results/simulations/Hist_output/Rabbit_Population_distribution_2024_6_mean.csv", 
-                           right_file = "results/simulations/Hist_output/Rabbit_Population_distribution_2024_6_std.csv", 
+hist_plot <- plot_two_maps(left_file = "results/simulations/NC_historic_simulation/Rabbit_Population_distribution_2024_6_mean.csv", 
+                           right_file = "results/simulations/NC_historic_simulation/Rabbit_Population_distribution_2024_6_std.csv", 
                            left_title = "Mean density", right_title = "Standard deviation", 
                            template_rast = hab_map, save_plot = T, file_name = "Population_densities_Historical_2025.png")
 
+hist_plot$plot
 
 # Population densities ----------------------------------------------------------------------------------------
 
-plot_two_maps(left_file = "results/simulations/Out_ssp2_45/Rabbit_Population_distribution_2025_6_mean.csv", 
-              right_file = "results/simulations/Out_ssp2_45/Rabbit_Population_distribution_2100_6_mean.csv", 
+plot_two_maps(left_file = "results/simulations/NC_simulation_ssp245/Rabbit_Population_distribution_2025_6_mean.csv", 
+              right_file = "results/simulations/NC_simulation_ssp245/Rabbit_Population_distribution_2100_6_mean.csv", 
               left_title = "Year 2025", right_title = "Year 2100", 
               template_rast = hab_map, save_plot = T, file_name = "Population_densities_SSP245_2025&2100.png")
 
-plot_two_maps(left_file = "results/simulations/Out_ssp2_45/Rabbit_Population_distribution_2025_6_std.csv", 
-              right_file = "results/simulations/Out_ssp2_45/Rabbit_Population_distribution_2100_6_std.csv", 
+plot_two_maps(left_file = "results/simulations/NC_simulation_ssp245/Rabbit_Population_distribution_2025_6_std.csv", 
+              right_file = "results/simulations/NC_simulation_ssp245/Rabbit_Population_distribution_2100_6_std.csv", 
               left_title = "Year 2025", right_title = "Year 2100", 
               template_rast = hab_map, save_plot = T, file_name = "Population_densities_SSP245_2025&2100_standard_deviation.png")
 
 
-plot_two_maps(left_file = "results/simulations/Out_ssp5_85/Rabbit_Population_distribution_2025_6_mean.csv", 
-              right_file = "results/simulations/Out_ssp5_85/Rabbit_Population_distribution_2100_6_mean.csv", 
+plot_two_maps(left_file = "results/simulations/NC_simulation_ssp585/Rabbit_Population_distribution_2025_6_mean.csv", 
+              right_file = "results/simulations/NC_simulation_ssp585/Rabbit_Population_distribution_2100_6_mean.csv", 
               left_title = "Year 2025", right_title = "Year 2100", 
               template_rast = hab_map, save_plot = T, file_name = "Population_densities_SSP585_2025&2100.png")
 
-plot_two_maps(left_file = "results/simulations/Out_ssp5_85/Rabbit_Population_distribution_2025_6_std.csv", 
-              right_file = "results/simulations/Out_ssp5_85/Rabbit_Population_distribution_2100_6_std.csv", 
+plot_two_maps(left_file = "results/simulations/NC_simulation_ssp585/Rabbit_Population_distribution_2025_6_std.csv", 
+              right_file = "results/simulations/NC_simulation_ssp585/Rabbit_Population_distribution_2100_6_std.csv", 
               left_title = "Year 2025", right_title = "Year 2100", 
               template_rast = hab_map, save_plot = T, file_name = "Population_densities_SSP585_2025&2100_standard_deviation.png")
 
@@ -165,8 +162,8 @@ plot_two_maps(left_file = "results/simulations/Out_ssp5_85/Rabbit_Population_dis
 
 # Scenario comparisons ----------------------------------------------------------------------------------------
 
-S2 <- plot_compare_map("Out_ssp2_45",2025, "Out_ssp2_45", 2100, "A: Moderate", hab_map)
-S5 <- plot_compare_map("Out_ssp5_85", 2025, "Out_ssp5_85", 2100, "B: Severe", hab_map)
+S2 <- plot_compare_map("NC_simulation_ssp245",2025, "NC_simulation_ssp245", 2100, "A: Moderate", hab_map)
+S5 <- plot_compare_map("NC_simulation_ssp585", 2025, "NC_simulation_ssp585", 2100, "B: Severe", hab_map)
 
 # Figure 1
 Fig_1 <- S2 + S5 + plot_layout(guides = "collect") & theme(legend.position = "bottom") 
@@ -174,61 +171,76 @@ Fig_1 <- S2 + S5 + plot_layout(guides = "collect") & theme(legend.position = "bo
 ggsave(Fig_1, file = "results/Population_trends_SSP245_SSP585.png", width = 9, height = 4, dpi = 300)
 
 # Figure 2
-A <- plot_compare_map("Out_ssp2_45",2100, "Out_ssp2_85", 2100, "A: Severe Climate", hab_map) & theme(legend.position = "none")
-B <- plot_compare_map("Out_ssp2_45",2100, "Out_ssp5_45", 2100, "B: Severe Landcover", hab_map) & theme(legend.position = "none") 
-C <- plot_compare_map("Out_ssp2_45",2100, "Out_ssp5_85", 2100, "C: Overal difference", hab_map) 
+A <- plot_compare_map("NC_simulation_ssp245",2100, "NC_simulation_Climate", 2100, "A: Severe Climate", hab_map) & theme(legend.position = "none")
+B <- plot_compare_map("NC_simulation_ssp245",2100, "NC_simulation_Landcover", 2100, "B: Severe Landcover", hab_map) & theme(legend.position = "none") 
+C <- plot_compare_map("NC_simulation_ssp245",2100, "NC_simulation_ssp585", 2100, "C: Overal difference", hab_map) 
 
 ggsave(A + B, file = "results/Landcover_VS_Climate_upper.png", width = 9, height = 3.5, dpi = 300 )
 ggsave(C, file = "results/Landcover_VS_Climate_lower.png", width = 9, height = 4, dpi = 300 )
 
 
 
-dif_A <- find_area_change("Out_ssp2_45",2100, "Out_ssp2_85", 2100, hab_map)
-dif_B <- find_area_change("Out_ssp2_45",2100, "Out_ssp5_45", 2100, hab_map)
+dif_A <- find_area_change("NC_simulation_ssp245",2100, "NC_simulation_Climate", 2100, hab_map)
+dif_B <- find_area_change("NC_simulation_ssp245",2100, "NC_simulation_Landcover", 2100, hab_map)
 
-overlap <- ifel(dif_A$sig_diff == dif_B$sig_diff, T, NA)
+overlap  <- ifel(dif_A$sig_diff == dif_B$sig_diff, 1, NA)
+only_A   <- ifel(!(dif_A$sig_diff == overlap), 1, NA)
 
-dif_C <- find_area_change("Out_ssp2_45",2100, "Out_ssp5_85", 2100, hab_map)
+dif_C <- find_area_change("NC_simulation_ssp245",2100, "NC_simulation_ssp585", 2100, hab_map)
 
 world <- ne_countries(scale = "medium", returnclass = "sf")
 world_cropped <- world %>%
   st_transform(crs(hab_map)) %>%
   st_crop(ext(hab_map))
 
-plot <- ggplot() +
+plot <- (ggplot() +
   geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
   # geom_spatraster(data = overlap, fill = "blue") +
-  geom_spatraster(data = mask(dif_C$rel_diff, overlap)) +
-  scale_fill_gradientn(colours  = RColorBrewer::brewer.pal(11, "RdYlGn"),
-                       values   = scales::rescale(c(-1, 0, 0, 5)),
-                       limits   = c(-1, 5),
+  geom_spatraster(data = mask(dif_A$rel_diff, overlap, inverse = T)) +
+  scale_fill_gradientn(colours  = RColorBrewer::brewer.pal(11, "RdYlBu"),
+                       values   = scales::rescale(c(-1, 0, 0, 2)),
+                       limits   = c(-1, 2),
                        oob      = scales::squish,
                        na.value = "transparent",
                        name     = "Relative Change\n in density") +
   theme_minimal() +
-  labs(title = "Area's with seperate significant change \nunder climate or landcover change") +
+  labs(title = "Area's with significant change \nunder climate or landcover change") +
   theme(legend.position = "bottom",
         legend.key = element_rect(colour = "grey80", linewidth = 0.5)
-  )
+  )) + (ggplot() +
+          geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
+          # geom_spatraster(data = overlap, fill = "blue") +
+          geom_spatraster(data = mask(dif_B$rel_diff, overlap, inverse = T)) +
+          scale_fill_gradientn(colours  = RColorBrewer::brewer.pal(11, "RdYlBu"),
+                               values   = scales::rescale(c(-1, 0, 0, 2)),
+                               limits   = c(-1, 2),
+                               oob      = scales::squish,
+                               na.value = "transparent",
+                               name     = "Relative Change\n in density") +
+          theme_minimal() +
+          labs(title = "Area's with significant change \nunder climate or landcover change") +
+          theme(legend.position = "bottom",
+                legend.key = element_rect(colour = "grey80", linewidth = 0.5)
+          ))
 
 plot
 
 # landcover changes driving increase/decrease ----------------------------------------------------------------------------
 
-mean_S2 <-  csvToRaster("results/simulations/Out_ssp2_45/Rabbit_Population_distribution_2100_6_mean.csv", hab_map)
-lower_S2 <- csvToRaster("results/simulations/Out_ssp2_45/Rabbit_Population_distribution_2100_6_lower_ci.csv", hab_map)
-upper_S2 <- csvToRaster("results/simulations/Out_ssp2_45/Rabbit_Population_distribution_2100_6_upper_ci.csv", hab_map)
+mean_S2 <-  csvToRaster("results/simulations/NC_simulation_ssp245/Rabbit_Population_distribution_2100_6_mean.csv", hab_map)
+lower_S2 <- csvToRaster("results/simulations/NC_simulation_ssp245/Rabbit_Population_distribution_2100_6_lower_ci.csv", hab_map)
+upper_S2 <- csvToRaster("results/simulations/NC_simulation_ssp245/Rabbit_Population_distribution_2100_6_upper_ci.csv", hab_map)
 
-mean_S54 <- csvToRaster("results/simulations/Out_ssp5_45/Rabbit_Population_distribution_2100_6_mean.csv", hab_map)
-lower_S54 <- csvToRaster("results/simulations/Out_ssp5_45/Rabbit_Population_distribution_2100_6_lower_ci.csv", hab_map)
-upper_S54 <- csvToRaster("results/simulations/Out_ssp5_45/Rabbit_Population_distribution_2100_6_upper_ci.csv", hab_map)
+mean_S54 <- csvToRaster("results/simulations/NC_simulation_ssp585/Rabbit_Population_distribution_2100_6_mean.csv", hab_map)
+lower_S54 <- csvToRaster("results/simulations/NC_simulation_ssp585/Rabbit_Population_distribution_2100_6_lower_ci.csv", hab_map)
+upper_S54 <- csvToRaster("results/simulations/NC_simulation_ssp585/Rabbit_Population_distribution_2100_6_upper_ci.csv", hab_map)
 
 # Create significance layers
 increase_95 <- lower_S54 > upper_S2
 decrease_95 <- upper_S54 < lower_S2
 
-LUC_S2 <- rast("data/GIS_maps/landmate/ssp245/Rabbit_HabitatMap_2100.asc")
-LUC_S5 <- rast("data/GIS_maps/landmate/ssp585/Rabbit_HabitatMap_2100.asc")
+LUC_S2 <- rast("data/GIS_maps/suitability/ssp245/Rabbit_HabitatMap_2100.asc")
+LUC_S5 <- rast("data/GIS_maps/suitability/ssp585/Rabbit_HabitatMap_2100.asc")
 
 changes <- list("Increase_CI95" = increase_95, 
                 "Decrease_CI95" = decrease_95)
@@ -367,7 +379,7 @@ diff_breeding <- breeding_mean_85 - breeding_mean_45
 diff_breed_sd <- breeding_sd_85 - breeding_sd_45
 
 
-ggplot() +
+diff_breeding_plot <- ggplot() +
   # geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
   geom_spatraster(data = mask(diff_breeding, world_cropped)) +
   scale_fill_viridis_c(na.value = NA) + 
@@ -379,9 +391,10 @@ ggplot() +
   scale_fill_viridis_c(na.value = NA)+ 
   ggtitle("Difference in standard deviation of number of breeding months between RCP 4.5 and 8.5")
 
+ggsave(diff_breeding_plot, file = "results/breeding_months_differences.png", dpi = 300, width = 4, height = 4)
+
 
 # consecutive dry months
-
 cd45 <- lapply(list.files("data/model_input/peninsula_CESM1-BGC_rcp45/", pattern = "dry", full.names = T),
                function(x) read.table(x, header = T))
 
@@ -449,15 +462,66 @@ diff_dry_sd <- dry_sd_85 - dry_sd_45
 
 ggplot() +
   # geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
-  geom_spatraster(data = mask(diff_breeding, world_cropped)) +
-  scale_fill_viridis_c(na.value = NA)+ 
+  geom_spatraster(data = mask(diff_dry, world_cropped)) +
+  scale_fill_viridis_c(na.value = NA) + 
   ggtitle("Difference in average maximum number of consecutive dry months between RCP 4.5 and 8.5")
 
 ggplot() +
   # geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
-  geom_spatraster(data = mask(diff_breed_sd, world_cropped)) +
+  geom_spatraster(data = mask(diff_dry_sd, world_cropped)) +
   scale_fill_viridis_c(na.value = NA)+ 
   ggtitle("Difference in standard deviation of maximum number of breeding months between RCP 4.5 and 8.5")
+
+
+
+# Changes in projected habitat suitability
+
+hist_suit <- rast("data/GIS_maps/suitability/Rabbit_HabitatMap_historic.asc")
+ssp245_2100 <- rast("data/GIS_maps/suitability/ssp245/Rabbit_HabitatMap_2100.asc")
+ssp585_2100 <- rast("data/GIS_maps/suitability/ssp585/Rabbit_HabitatMap_2100.asc")
+
+across_time_245 <- ssp245_2100 - hist_suit
+across_time_858 <- ssp585_2100 - hist_suit
+diff_suit_2100  <- ssp585_2100 - ssp245_2100
+
+
+ggplot() +
+  # geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
+  geom_spatraster(data = mask(across_time_245, world_cropped)) +
+  scale_fill_viridis_c(na.value = NA, 
+                       limits = c(-1,1),
+                       oob = scales::squish) +
+  ggtitle("Change in suitability from 2015 to 2100 under SSP245")
+
+
+ggplot() +
+  # geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
+  geom_spatraster(data = mask(across_time_858, world_cropped)) +
+  scale_fill_viridis_c(na.value = NA, 
+                       limits = c(-1,1),
+                       oob = scales::squish) +
+  ggtitle("Change in suitability from 2015 to 2100 under SSP585")
+
+
+ggplot() +
+  # geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
+  geom_spatraster(data = mask(diff_suit_2100, world_cropped)) +
+  scale_fill_viridis_c(na.value = NA, 
+                       limits = c(-1,1),
+                       oob = scales::squish) +
+  ggtitle("Difference in suitability in 2100 between SSP scenarios")
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
