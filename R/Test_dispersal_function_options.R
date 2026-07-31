@@ -6,96 +6,6 @@ library(dplyr)
 library(ggplot2)
 library(patchwork)
 
-# #--------------------------------------
-# # First function tested
-# #--------------------------------------
-# 
-# disp_p <- function(dist, dens, lambda = 1, sigma = 2) {
-#   
-#   exp(-lambda * dens) / ((1 + dist)^sigma)
-#   
-# }
-# 
-# # check results for different distances with stable densities
-# df <- expand.grid(x = c(-3:3), y = c(-3:3)) %>% rowwise() %>%
-#   mutate(dist = max(c(abs(x), abs(y))),
-#          dens = 10) %>%
-#   tidyr::expand_grid(., sigma = seq(0,4, length.out = 20)) %>%
-#   mutate(disp_1 = disp_p(dist, dens, sigma = sigma)) %>% 
-#   ungroup() %>% group_by(sigma) %>%
-#   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T))
-# 
-# # probability to move to the different cells
-# ggplot(df, aes(x = x, y = y, fill = disp_1_s)) +
-#   geom_tile() +
-#   scale_fill_continuous(type = "viridis") + 
-#   facet_wrap(vars(sigma))
-# 
-# # probability to move to the different "rings"
-# ggplot(df, aes(x = dist, y = disp_1_s, color = sigma, group = sigma)) +
-#   stat_summary(fun = sum, geom = "line", position = "dodge") +
-#   scale_color_continuous(type = "viridis")
-#   
-#   
-# # check effect of density with equal distances
-# df1 <- data.frame(dist = 1,
-#          dens = c(0:15)) %>%
-#   tidyr::expand_grid(., lambda = seq(-1,5, length.out = 30)) %>%
-#   mutate(disp_1 = disp_p(dist, dens, lambda = lambda)) %>% 
-#   ungroup() %>% group_by(lambda) %>%
-#   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T))
-# 
-# # probability to move to the different cells
-# ggplot(df1, aes(x = dens, y = disp_1_s, color = lambda)) +
-#   geom_point() +
-#   scale_color_continuous(type = "viridis")
-# 
-# # --------------------------------------
-# # Test a different function
-# # --------------------------------------
-# 
-# disp_p1 <- function(dist, dens, dens_opt = 3, lambda = 1, sigma = 2) {
-# 
-#   exp(-lambda * (dens - dens_opt)^2) / ((1 + dist)^sigma)
-# 
-# }
-#   
-# 
-# # check results for different distances with stable densities
-# df2 <- expand.grid(x = c(-3:3), y = c(-3:3)) %>% rowwise() %>%
-#   mutate(dist = max(c(abs(x), abs(y))),
-#          dens = 10) %>%
-#   tidyr::expand_grid(., sigma = seq(0,4, length.out = 20)) %>%
-#   mutate(disp_1 = disp_p1(dist, dens, sigma = sigma)) %>% 
-#   ungroup() %>% group_by(sigma) %>%
-#   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T))
-# 
-# # probability to move to the different cells
-# ggplot(df2, aes(x = x, y = y, fill = disp_1_s)) +
-#   geom_tile() +
-#   scale_fill_continuous(type = "viridis") + 
-#   facet_wrap(vars(sigma))
-# 
-# # probability to move to the different "rings"
-# ggplot(df2, aes(x = dist, y = disp_1_s, color = sigma, group = sigma)) +
-#   stat_summary(fun = sum, geom = "line", position = "dodge") +
-#   scale_color_continuous(type = "viridis")
-# 
-# 
-# # check effect of density with equal distances
-# df3 <- data.frame(dist = 1,
-#                   dens = c(0:15)) %>%
-#   tidyr::expand_grid(., lambda = seq(0,3, length.out = 30)) %>%
-#   mutate(disp_1 = disp_p1(dist, dens, lambda = lambda)) %>% 
-#   ungroup() %>% group_by(lambda) %>%
-#   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T))
-# 
-# # probability to move to the different cells
-# ggplot(df3, aes(x = dens, y = disp_1_s, color = lambda)) +
-#   geom_point() +
-#   scale_color_continuous(type = "viridis")
-
-
 #--------------------------------------
 # Starting values for parameters 
 #--------------------------------------
@@ -111,7 +21,7 @@ disp_prob <- function(dist, dens, dens_opt = 5, lambda = 0.01, sigma = 1) {
 }
 
 # Distance probability
-(expand.grid(dist = c(0:5), dens = 5, sigma = c(0.5, 1, 2.5)) %>%
+(expand.grid(dist = c(0:3), dens = 5, sigma = c(2,4,6)) %>%
   mutate(disp_1 = disp_prob(dist, dens,sigma = sigma)) %>%
   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T)) %>%
   ggplot(.) +
@@ -120,10 +30,10 @@ disp_prob <- function(dist, dens, dens_opt = 5, lambda = 0.01, sigma = 1) {
   ylab("probability of \nmoving to a cell") + xlab("Distance (in cells)") +
   scale_colour_discrete(name = "Sigma")) +
 # Accounting for more cells with more distance
-(expand.grid(x = c(-5:5), y = c(-5:5), sigma = c(0.5, 1, 2.5)) %>% 
+(expand.grid(x = c(-3:3), y = c(-3:3), sigma = c(2,4,6)) %>% 
   rowwise() %>%
   mutate(dist = max(c(abs(x), abs(y))),
-         dens = 3) %>%
+         dens = 5) %>%
   mutate(disp_1 = disp_prob(dist, dens, sigma = sigma )) %>% 
   group_by(sigma) %>% 
   mutate(disp_1_s = disp_1 / sum(disp_1, na.rm = T)) %>%
