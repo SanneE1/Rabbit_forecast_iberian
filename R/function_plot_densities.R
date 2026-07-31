@@ -21,7 +21,7 @@ plot_two_maps <- function(left_file, left_title,
                                        name = "Rabbit/ha") +
                   theme_minimal() +
                   labs(title = left_title) +
-                  theme(legend.position = "right")) + 
+                  theme(legend.position = "bottom")) + 
     (ggplot() +
        geom_sf(data = world_cropped, fill = "grey90", color = "grey30", linewidth = 0.3) +
        geom_spatraster(data = right_rast) +
@@ -33,8 +33,8 @@ plot_two_maps <- function(left_file, left_title,
                             name = "Rabbit/ha") +
        theme_minimal() +
        labs(title = right_title) +
-       theme(legend.position = "right")) +
-    plot_layout(guides = "collect")
+       theme(legend.position = "bottom")) +
+    plot_layout(guides = "collect") & theme(legend.position = "bottom")
   
   if(save_plot){
     ggsave(two_plot, file = file.path("results", file_name), width = 9, height = 4, dpi = 300)
