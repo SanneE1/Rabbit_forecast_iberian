@@ -22,9 +22,23 @@ peninsula_template <- rast(
   crs = crs(peninsula)
 )
 
+template <- resample(peninsula, peninsula_template)
+template <- ifel(template < 45, 1, NA)
+
+writeRaster(template, "data/GIS_maps/Peninsula_500_template.tif", 
+            datatype = "INT2S", overwrite = TRUE, NAflag = -9999)
+
+# Load transects
 transects <- vect("data/observation_data/IberLince_conejo_census/transects.shp")
 transects <- project(transects, crs(peninsula_template))
 transects <- buffer(transects, 10000)
+
+template_cal <- crop(template, transects)
+
+writeRaster(template_cal, "data/GIS_maps/Peninsula_500_template_calibration.tif", 
+            datatype = "INT2S", overwrite = TRUE, NAflag = -9999)
+
+
 
 ## Historic land cover LANDMAtE ----------------------------------------------------------------------------------
 print("Get the dominant category per raster cell in 2015")
