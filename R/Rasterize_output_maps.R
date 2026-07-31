@@ -9,6 +9,8 @@ csvToRaster <- function(fileName, habitat_raster) {
   df <- terra::rasterize(mat_status, habitat_raster)
   values(df) <- mat_status
  
+  df <- mask(df, habitat_raster)
+  
   return(df)  
   }
 
