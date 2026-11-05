@@ -25,6 +25,12 @@ DENSOPT=$(echo "$PARAMS" | awk '{print $1}')
 LAMBDA=$(echo "$PARAMS" | awk '{print $2}')
 SIGMA=$(echo "$PARAMS" | awk '{print $3}')
 
+# Task-level seed, unique per job and array task
+if [ -z "${SLURM_JOB_ID:-}" ]; then
+    SLURM_JOB_ID=$RANDOM
+fi
+SEED=$(( (SLURM_JOB_ID * 1000003 + SLURM_ARRAY_TASK_ID) % 2147483647 ))
+
 # Create output directory name
 FULL_OUTPUT="${OUTPUT_DIR}/output_${SLURM_ARRAY_TASK_ID}"
 
@@ -45,13 +51,17 @@ for REP in {1..5}; do
     echo "Starting replicate $REP"
     OUTPUT_DIR_REP="${FULL_OUTPUT}_rep${REP}"
     mkdir -p "$OUTPUT_DIR_REP"
+    # Unique random seed for this run (task-level SEED + replicate number)
+    RUN_SEED=$(( (SEED * 1000 + REP) % 2147483646 + 1 ))
+    echo "Random seed for replicate $REP: $RUN_SEED"
+
     # Run model
     ./Rabbit_solo_model "$OUTPUT_DIR_REP" "2005" "2024" \
     "data/model_input/Rabbit_demography_values.txt" \
-    "data/model_input/maps/Rabbit_HabitatMap_NCsuitability_calibration.txt" \
+    "data/model_input/maps/Rabbit_HabitatMap_NCsuitability_calibration.bin" \
     "0" "data/model_input/climate_calibration_historic/" \
     "0" "0" "0" "1" "0" \
-   "$DENSOPT" "$LAMBDA" "$SIGMA" 
+   "$DENSOPT" "$LAMBDA" "$SIGMA" "$RUN_SEED"
     
     Rscript R/calculate_calibration_distance.R "$OUTPUT_DIR_REP" "$DENSOPT" "$LAMBDA" "$SIGMA" "$REP"
     

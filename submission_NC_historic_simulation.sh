@@ -64,12 +64,16 @@ for REP in {24..30}; do
     OUTPUT_DIR_REP="${FULL_OUTPUT}_rep${REP}"
     mkdir -p "$OUTPUT_DIR_REP"
 
+    # Unique random seed for this run (task-level SEED + replicate number)
+    RUN_SEED=$(( (SEED * 1000 + REP) % 2147483646 + 1 ))
+    echo "Random seed for replicate $REP: $RUN_SEED"
+
     # Run model
     ./Rabbit_solo_model "$OUTPUT_DIR_REP" "2005" "2024" \
     "data/model_input/Rabbit_demography_values.txt" \
-    "data/model_input/maps/Rabbit_HabitatMap_NCsuitability.txt" \
+    "data/model_input/maps/Rabbit_HabitatMap_NCsuitability.bin" \
     "0" "data/model_input/climate_peninsula_historic/" \
     "0" "0" "1" "0" "0" \
-    "$DENSOPT" "$LAMBDA" "$SIGMA"
+    "$DENSOPT" "$LAMBDA" "$SIGMA" "$RUN_SEED"
 
 done
