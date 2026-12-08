@@ -35,8 +35,6 @@ Dir.Data <- file.path(Dir.Base, "data", "original_data", "CDS") # folder path fo
 ## create directories, if they don't exist yet
 if (!dir.exists(Dir.Data)) dir.create(Dir.Data)
 if (!dir.exists(file.path(Dir.Data, "downscaled_monthly_files_peninsula"))) {dir.create(file.path(Dir.Data, "downscaled_monthly_files_peninsula"), recursive = T)}
-if (!dir.exists(file.path(Dir.Data, "downscaled_monthly_files_calibration"))) {dir.create(file.path(Dir.Data, "downscaled_monthly_files_calibration"), recursive = T)}
-if (!dir.exists(file.path("data", "model_input", "climate_calibration_historic"))) {dir.create(file.path("data", "model_input", "climate_calibration_historic"), recursive = T)}
 if (!dir.exists(file.path("data", "model_input", "climate_peninsula_historic"))) {dir.create(file.path("data", "model_input", "climate_peninsula_historic"), recursive = T)}
 
 if(!exists("hab_rast")) {
@@ -50,9 +48,8 @@ if(!exists("dem_rast")){
   dem_rast <- crop(dem_rast, hab_rast)
 }
 
-if(!exists("coords_calibration")) { 
-  coords_calibration <- read.table("data/coordinates_calibration_EPSG4326.txt")[,c(1,2)]
-}
+# The calibration climate files are cut out of the peninsula ones
+# (crop_climate_files in R/Format_climate_data_for_rabbit.R)
 if(!exists("coords_peninsula")) {
   coords_peninsula <- read.table("data/coordinates_peninsula_EPSG4326.txt")[,c(1,2)]  
 }
@@ -127,13 +124,8 @@ for(i in c(1:length(time(CDSTemp_Raw)))){
     Dir = Dir.Data # which directory to save our final input in
   )
   
-  temp_calibration <- terra::extract(CDSTemp_Krig$Prediction, coords_calibration)[,2] - 273.15
   temp_peninsula <- terra::extract(CDSTemp_Krig$Prediction, coords_peninsula)[,2] - 273.15
-  
-  write.table(temp_calibration,
-              file.path("data", "original_data", "CDS", "downscaled_monthly_files_calibration",
-                        paste0("tas_", year(time(CDSTemp_Raw[[i]])), "_", sprintf("%02d", month(time(CDSTemp_Raw[[i]]))), ".txt")),
-              quote = FALSE, row.names = FALSE, col.names = F)
+
   write.table(temp_peninsula,
               file.path("data", "original_data", "CDS", "downscaled_monthly_files_peninsula",
                         paste0("tas_", year(time(CDSTemp_Raw[[i]])), "_", sprintf("%02d", month(time(CDSTemp_Raw[[i]]))), ".txt")),

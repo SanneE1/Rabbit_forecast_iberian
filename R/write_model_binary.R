@@ -56,3 +56,24 @@ climate_df_to_model_bin <- function(df, output_path, ncols = max(df[[1]]), nrows
 climate_txt_to_model_bin <- function(input_path, output_path) {
   climate_df_to_model_bin(as.data.frame(data.table::fread(input_path)), output_path)
 }
+
+# Read a binary model input file written by write_model_bin. Returns an array
+# with dim c(nlayers, ncols, nrows), i.e. arr[month, col, row].
+read_model_bin <- function(input_path) {
+  con <- file(input_path, "rb")
+  on.exit(close(con))
+  if (readChar(con, 4, useBytes = TRUE) != "RBIN") stop("Not a model binary file: ", input_path)
+  hdr <- readBin(con, integer(), n = 4, size = 4, endian = "little")
+  if (hdr[1] != 1) stop("Unsupported format version ", hdr[1], " in ", input_path)
+  n <- prod(hdr[2:4])
+  vals <- readBin(con, integer(), n = n, size = 2, signed = TRUE, endian = "little")
+  if (length(vals) != n) stop("File is shorter than expected: ", input_path)
+  array(vals, dim = c(hdr[4], hdr[2], hdr[3]))
+}
+
+# Summarise a 12-layer climate .bin file per cell (e.g. fun = sum or max over
+# months). Returns a vector in terra cell order (by row, then column).
+summarise_model_bin <- function(input_path, fun) {
+  arr <- read_model_bin(input_path)
+  as.vector(apply(arr, c(2, 3), fun))
+}

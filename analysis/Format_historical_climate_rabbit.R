@@ -3,23 +3,20 @@ library(lubridate)
 library(reticulate)
 
 if (!dir.exists(file.path("data", "original_data", "CDS", "monthly_files_peninsula"))) {dir.create(file.path("data", "original_data", "CDS", "monthly_files_peninsula"), recursive = T)}
-if (!dir.exists(file.path("data", "original_data", "CDS", "monthly_files_calibration"))) {dir.create(file.path("data", "original_data", "CDS", "monthly_files_calibration"), recursive = T)}
 if (!dir.exists(file.path("data", "model_input", "climate_calibration_historic"))) {dir.create(file.path("data", "model_input", "climate_calibration_historic"), recursive = T)}
 if (!dir.exists(file.path("data", "model_input", "climate_peninsula_historic"))) {dir.create(file.path("data", "model_input", "climate_peninsula_historic"), recursive = T)}
 
 dem <- rast("data/original_data/Copernicus_GLO90_Europe_250m.tif")
 
-coords_calibration <- read.table("data/coordinates_calibration_EPSG4326.txt")[,c(1,2)]
 coords_peninsula <- read.table("data/coordinates_peninsula_EPSG4326.txt")[,c(1,2)]
 
-location_files_calibration = file.path("data", "original_data", "CDS", "monthly_files_calibration") 
 location_files_peninsula = file.path("data", "original_data", "CDS", "monthly_files_peninsula")
 
 # ---------------------------------------------------------------------------------------------
 # get krigged temperature files
 # ---------------------------------------------------------------------------------------------
 
-if(length(list.files(location_files_calibration)) == 0 | length(list.files(location_files_peninsula))== 0){
+if(length(list.files(location_files_peninsula))== 0){
   cat('this will take a while! Downloading and krigging temperature')
   
   for (year in 2004:2025) {
@@ -94,17 +91,11 @@ precip <- rast(file.path("data", "original_data", "CDS", "precipitation.grib"))
 for(i in c(1:length(time(precip)))){
   date <-  time(precip)[i]
   
-  precip_calibration <- terra::extract(subset(precip, i), coords_calibration)
   precip_peninsula <- terra::extract(subset(precip, i), coords_peninsula)
-  
+
   # Precipitation here is the monthly average of a days's precipitation in m
-  precip_calibration$precip_month <- days_in_month(date) * 1000 * precip_calibration$`SFC (Ground or water surface); Total precipitation [m]`
   precip_peninsula$precip_month <- days_in_month(date) * 1000 * precip_peninsula$`SFC (Ground or water surface); Total precipitation [m]`
-  
-  write.table(precip_calibration[,"precip_month"],
-              file.path("data", "original_data", "CDS", "downscaled_monthly_files_calibration",
-                        paste0("pr_", year(date), "_", sprintf("%02d", month(date)), ".txt")),
-              quote = FALSE, row.names = FALSE, col.names = F)
+
   write.table(precip_peninsula[,"precip_month"],
               file.path("data", "original_data", "CDS", "downscaled_monthly_files_peninsula",
                         paste0("pr_", year(date), "_", sprintf("%02d", month(date)), ".txt")),
@@ -117,20 +108,23 @@ for(i in c(1:length(time(precip)))){
 
 source("R/Format_climate_data_for_rabbit.R")
 
-# # ERA5-Land 
-calculate_BM_cDM(download_location = file.path("data", "original_data", "CDS", "downscaled_monthly_files_calibration"),
-                 year_min = 2005,
-                 year_max = 2025,
-                 result_dir = "data/model_input/climate_calibration_historic/",
-                 coord_file = "data/coordinates_calibration_EPSG4326.txt",
-                 temperature_type = "ERA5")
-
+# # ERA5-Land
 calculate_BM_cDM(download_location = file.path("data", "original_data", "CDS", "downscaled_monthly_files_peninsula"),
                  year_min = 2005,
                  year_max = 2025,
                  result_dir = "data/model_input/climate_peninsula_historic/",
                  coord_file = "data/coordinates_peninsula_EPSG4326.txt",
                  temperature_type = "ERA5")
+
+# The calibration area is a crop of the peninsula map (transects + 10 km buffer),
+# so its climate files are cut out of the peninsula files. This keeps the
+# columns/rows aligned with the calibration habitat maps, and calibration and
+# projections use exactly the same climate data.
+crop_climate_files(input_dir = "data/model_input/climate_peninsula_historic/",
+                   output_dir = "data/model_input/climate_calibration_historic/",
+                   grid_from = "data/GIS_maps/Peninsula_500_template.tif",
+                   grid_to = "data/GIS_maps/Peninsula_500_template_calibration.tif",
+                   years = 2005:2025)
 
 
 

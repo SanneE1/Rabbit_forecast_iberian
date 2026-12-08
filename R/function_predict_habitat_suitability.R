@@ -1,4 +1,27 @@
 # Predict habitat suitability from PCA axis based on LUCAS vegetation categories and elevation using a GAM
+#
+# The linear predictor is split in two parts:
+#   static = intercept + s(elevation) + s(x, y)   -> identical for every year
+#   PC part = sum of s(PC1) ... s(PCn)             -> changes with land cover
+# The static part is the expensive one (s(x, y) with k = 400). It is predicted
+# once and cached in static_path; it is recomputed automatically when the GAM
+# file is newer than the cache. Delete the cache if the elevation raster or the
+# template change.
+# Smooths are evaluated exactly with PredictMat. predict.bam() on a model fitted
+# with discrete = TRUE also discretises the covariates when predicting, which
+# left stripes in the maps of change in suitability.
+
+# Value of one smooth term, evaluated in chunks to limit memory use
+smooth_term <- function(model, label, data, chunk = 50000) {
+  sm   <- model$smooth[[which(vapply(model$smooth, function(s) s$label, "") == label)]]
+  beta <- coef(model)[sm$first.para:sm$last.para]
+  out  <- numeric(nrow(data))
+  for (i in seq(1, nrow(data), by = chunk)) {
+    rows <- i:min(i + chunk - 1, nrow(data))
+    out[rows] <- drop(mgcv::PredictMat(sm, data[rows, , drop = FALSE]) %*% beta)
+  }
+  out
+}
 
 predict_habitat_suitability <- function(
     veg_rast,
@@ -7,6 +30,7 @@ predict_habitat_suitability <- function(
     pca_path     = "veg_pca.rds",
     gam_path     = "gam_model.rds",
     output_path  = "predicted_habitat.tif",
+    static_path  = "results/NC_suitability/gam_static_terms.tif",
     pca_var_threshold = PCA_VAR_THRESHOLD,
     pca_max_pcs       = PCA_MAX_PCS
 ) {
@@ -28,22 +52,33 @@ predict_habitat_suitability <- function(
   r_veg  <- veg_rast
   r_elev <- elev_rast
   
-  if (!terra::same.crs(r_veg,  r_tmpl)) r_veg  <- terra::project(veg_rast,  terra::crs(r_tmpl), method = "bilinear")
-  if (!terra::same.crs(r_elev, r_tmpl)) r_elev <- terra::project(r_elev, terra::crs(r_tmpl), method = "bilinear")
-  
-  r_veg  <- terra::crop(r_veg,  r_tmpl)
-  r_elev <- terra::crop(r_elev, r_tmpl)
-  
-  xy_all <- terra::xyFromCell(r_tmpl, seq_len(terra::ncell(r_tmpl)))
-  
-  r_x <- terra::rast(r_tmpl); terra::values(r_x) <- xy_all[, 1]; names(r_x) <- "x"
-  r_y <- terra::rast(r_tmpl); terra::values(r_y) <- xy_all[, 2]; names(r_y) <- "y"
-  
-  
-  # Resample to template resolution
-  r_veg  <- terra::resample(r_veg,  r_tmpl, method = "bilinear")
-  r_elev <- terra::resample(r_elev, r_tmpl, method = "bilinear")
+  # Project onto the template grid in a single step (only if not there already)
+  if (!terra::compareGeom(r_veg,  r_tmpl, stopOnError = FALSE)) r_veg  <- terra::project(r_veg,  r_tmpl, method = "bilinear")
+  if (!terra::compareGeom(r_elev, r_tmpl, stopOnError = FALSE)) r_elev <- terra::project(r_elev, r_tmpl, method = "bilinear")
+
   names(r_elev) <- "elevation"
+
+  # Static part of the linear predictor (computed once, then read from cache)
+  if (!file.exists(static_path) || file.mtime(static_path) < file.mtime(gam_path)) {
+    cat("  Computing static terms (intercept + s(elevation) + s(x,y)) ...\n")
+    if (gam_obj$nsdf != 1) stop("Static terms assume the GAM has an intercept as its only parametric term")
+
+    xy_all <- terra::xyFromCell(r_tmpl, seq_len(terra::ncell(r_tmpl)))
+    r_x <- terra::rast(r_tmpl); terra::values(r_x) <- xy_all[, 1]; names(r_x) <- "x"
+    r_y <- terra::rast(r_tmpl); terra::values(r_y) <- xy_all[, 2]; names(r_y) <- "y"
+    rm(xy_all)
+
+    static_fun <- function(model, data, ...) {
+      coef(model)[1] +
+        smooth_term(model, "s(elevation)", data) +
+        smooth_term(model, "s(x,y)", data)
+    }
+    r_static <- terra::predict(c(r_elev, r_x, r_y), gam_obj, fun = static_fun, na.rm = TRUE)
+    names(r_static) <- "static_terms"
+    dir.create(dirname(static_path), showWarnings = FALSE, recursive = TRUE)
+    terra::writeRaster(r_static, static_path, overwrite = TRUE)
+  }
+  r_static <- terra::rast(static_path)
   
   # Apply the same veg_cols filter used during training
   current_veg_cols <- veg_cols  # captured from parent environment
@@ -70,16 +105,17 @@ predict_habitat_suitability <- function(
   if (any(!na_rows_f)) {
     fpc_vals[!na_rows_f, ] <- predict(pca_obj, newdata = veg_vals[!na_rows_f, ])[, seq_len(n_pc_gam)]
   }
-  
-  r_fpcs <- terra::rast(
-    lapply(seq_len(n_pc_gam), function(i) {
-      r_tmp <- terra::rast(r_tmpl)
-      terra::values(r_tmp) <- fpc_vals[, i]
-      names(r_tmp) <- gam_pc_terms[i]
-      r_tmp
-    })
-  )
-  
+  colnames(fpc_vals) <- gam_pc_terms
+
+  # PC part of the linear predictor
+  eta_pc <- rep(NA_real_, nrow(veg_vals))
+  if (any(!na_rows_f)) {
+    pc_df <- as.data.frame(fpc_vals[!na_rows_f, , drop = FALSE])
+    eta_pc[!na_rows_f] <- rowSums(sapply(gam_pc_terms, function(p) {
+      smooth_term(gam_obj, paste0("s(", p, ")"), pc_df)
+    }))
+  }
+
   # Extrapolation risk for future data
   full_pcs  <- fpc_vals[!na_rows_f, , drop = FALSE]
   mahal_all <- rep(NA_real_, nrow(veg_vals))
@@ -93,15 +129,9 @@ predict_habitat_suitability <- function(
   terra::values(r_mahal) <- mahal_all
   names(r_mahal) <- "mahalanobis_distance"
   
-  # Predict
-  pred_stack <- c(r_elev, r_fpcs, r_x, r_y)
-  
-  predict_gam_fun <- function(model, data, ...) {
-    mgcv::predict.bam(model, newdata = data, type = "response", ...)
-  }
-  
-  r_pred <- terra::predict(pred_stack, gam_obj,
-                           fun = predict_gam_fun, na.rm = TRUE)
+  # Predict: inverse link of static + PC part
+  r_pred <- r_tmpl
+  terra::values(r_pred) <- gam_obj$family$linkinv(terra::values(r_static)[, 1] + eta_pc)
   names(r_pred) <- "predicted_habitat_suitability"
   
   # Only keep the mainland iberia area's (spain/portugal)

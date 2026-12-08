@@ -17,6 +17,7 @@ set.seed(2026)
 
 source("R/function_predict_habitat_suitability.R")
 source("R/transform_maps_to_model_input.R")
+source("R/write_model_binary.R")
 
 # =============================================================================
 # 1. PATHS AND SETTINGS
@@ -77,6 +78,23 @@ if(!exists("r_template")){
   r_template <- terra::rast(template)
 }
 
+# PROJECT TO TEMPLATE GRID ----------------------------------------------------
+# All layers are projected straight onto the template grid in one bilinear step.
+# Projecting to the CRS first (terra then picks an intermediate grid that depends
+# on the input extent) and resampling afterwards interpolates twice, and caused
+# stripes and ripples in the suitability change maps because the historic and
+# future LUCAS layers ended up on different intermediate grids.
+# LUCAS is first cropped to a lon/lat box around the template (with a 1 degree
+# margin, so cells at the edges are unaffected) and read into memory, as
+# projecting straight from the .nc file fails in some GDAL versions.
+lonlat_box <- terra::ext(terra::project(terra::as.polygons(terra::ext(r_template), crs = terra::crs(r_template)),
+                                        "EPSG:4326")) + 1
+
+lucas_to_template <- function(r) {
+  r <- terra::toMemory(terra::crop(r, lonlat_box))
+  terra::project(r, r_template, method = "bilinear")
+}
+
 r_habitat  <- terra::rast(habitat_path)  # Suitability was multiplied by 10000
 r_habitat  <- r_habitat / 10000          # returning it to the 0-1 scale
 
@@ -85,23 +103,9 @@ r_veg      <- terra::rast(vegetation_path)
 r_veg      <- subset(r_veg, time(r_veg) == as.Date("2015-01-01"))
 names(r_veg) <- lucas_categores
 
-# CRS MATCHING ----------------------------------------------------------------
-
-r_habitat <- terra::project(r_habitat, terra::crs(r_template), method = "bilinear")
-r_elev <- terra::project(r_elev, terra::crs(r_template), method = "bilinear")
-r_veg  <- terra::project(r_veg,  terra::crs(r_template), method = "bilinear")
-
-# EXTENT CROPPING -------------------------------------------------------------
-
-r_habitat <- terra::crop(r_habitat, r_template)
-r_elev <- terra::crop(r_elev, r_template)
-r_veg  <- terra::crop(r_veg,  r_template)
-
-# RESCALE ---------------------------------------------------------------------
-
-r_habitat <- terra::resample(r_habitat, r_template, method = "bilinear")
-r_elev <- terra::resample(r_elev, r_template, method = "bilinear")
-r_veg  <- terra::resample(r_veg,  r_template, method = "bilinear")
+r_habitat <- terra::project(r_habitat, r_template, method = "bilinear")
+r_elev    <- terra::project(r_elev, r_template, method = "bilinear")
+r_veg     <- lucas_to_template(r_veg)
 
 names(r_habitat)  <- "habitat.suitability"
 names(r_elev) <- "elevation"
@@ -275,60 +279,37 @@ lucas_hist <- rast("data/original_data/LUC_historic_landcover/LUCAS_LUC_v1.1_his
 lucas_fut_245  <- lapply(list.files("data/original_data/LUC_future_landcover/", pattern = "ssp245", full.names = T), 
                          rast) %>%
   rast(.)
-lucas_fut_585  <- lapply(list.files("data/original_data/LUC_future_landcover/", pattern = "ssp585", full.names = T), 
-                         rast) %>%
-  rast(.)
 
 if(exists("r_elev")) { 
   dem <- r_elev
 } else {
   dem <- rast(elevation_path)
-  if (!terra::same.crs(dem, r_template)) dem <- terra::project(dem, terra::crs(r_template), method = "bilinear")
-  dem <- terra::crop(dem, r_template)
-  
+  dem <- terra::project(dem, r_template, method = "bilinear")
+  names(dem) <- "elevation"
 }
 
 pca <- "results/NC_suitability/veg_pca.rds"
 gam <- "results/NC_suitability/gam_model.rds"
 
-
-if (!terra::same.crs(lucas_hist,  r_template)) lucas_hist  <- terra::project(lucas_hist,  terra::crs(r_template), method = "bilinear")
-lucas_hist  <- terra::crop(lucas_hist,  r_template)
+# Historic and future LUCAS layers go through the same lucas_to_template() step,
+# so differences between the maps only reflect changes in land cover.
 
 # Last historical data
-hist_r <- subset(lucas_hist, time(lucas_hist) == as.Date("2015-01-01"))
+hist_r <- lucas_to_template(subset(lucas_hist, time(lucas_hist) == as.Date("2015-01-01")))
 names(hist_r) <- lucas_categores
 
-hist <- predict_habitat_suitability(veg_rast = hist_r, elev_rast = dem, template_raster = r_template, 
-                                    pca_path = pca, gam_path = gam, output_path = "results/predicted_suitability/Rabbit_HabitatMap_historic.tif") 
+hist <- predict_habitat_suitability(veg_rast = hist_r, elev_rast = dem, template_raster = r_template,
+                                    pca_path = pca, gam_path = gam, output_path = "results/predicted_suitability/Rabbit_HabitatMap_historic.tif")
 
 
-lucas_fut_245  <- terra::crop(lucas_fut_245, ext(-11, 3.4, 34, 45))
-lucas_fut_245  <- terra::project(lucas_fut_245,  terra::crs(r_template), method = "bilinear")
-lucas_fut_245  <- terra::crop(lucas_fut_245,  r_template)
-
-for(d in unique(time(lucas_fut_245))[c(32:85)]) {
+for(d in unique(time(lucas_fut_245))) {
   print(as.Date(d))
-  fut_r <- subset(lucas_fut_245, time(lucas_fut_245) == as.Date(d))
+  fut_r <- lucas_to_template(subset(lucas_fut_245, time(lucas_fut_245) == as.Date(d)))
   names(fut_r) <- lucas_categores
   output_file <- paste0("results/predicted_suitability/ssp245/Rabbit_HabitatMap_", year(as.Date(d)), ".tif")
   predict_habitat_suitability(veg_rast = fut_r, elev_rast = dem, template_raster = r_template,
                               pca_path = pca, gam_path = gam, output_path = output_file)
-  
-}
 
-lucas_fut_585  <- terra::crop(lucas_fut_585, ext(-11, 3.4, 34, 45))
-lucas_fut_585  <- terra::project(lucas_fut_585,  terra::crs(r_template), method = "bilinear")
-lucas_fut_585  <- terra::crop(lucas_fut_585,  r_template)
-
-for(d in unique(time(lucas_fut_585))) {
-  print(as.Date(d))
-  fut_r <- subset(lucas_fut_585, time(lucas_fut_585) == as.Date(d))
-  names(fut_r) <- lucas_categores
-  output_file <- paste0("results/predicted_suitability/ssp585/Rabbit_HabitatMap_", year(as.Date(d)), ".tif")
-  predict_habitat_suitability(veg_rast = fut_r, elev_rast = dem, template_raster = r_template,
-                              pca_path = pca, gam_path = gam, output_path = output_file)
-  
 }
 
 
@@ -347,8 +328,8 @@ transects <- vect("data/original_data/IberLince_Conejo_Census/transects.shp")
 transects <- project(transects, crs(r_template))
 transects <- buffer(transects, 10000)
 
-suit_files <- setdiff(list.files("results/predicted_suitability/", pattern = ".tif", recursive = T, full.names = T),
-                      list.files("results/predicted_suitability/", pattern = "extrapolation_risk.tif", recursive = T, full.names = T))
+suit_files <- c("results/predicted_suitability/Rabbit_HabitatMap_historic.tif",
+                list.files("results/predicted_suitability/ssp245", pattern = "^Rabbit_HabitatMap_[0-9]{4}\\.tif$", full.names = T))
 
 # Historic files
 h <- rast("results/predicted_suitability/Rabbit_HabitatMap_historic.tif")
@@ -365,6 +346,10 @@ writeRaster(c, fc, datatype = "INT2S", overwrite = TRUE, NAflag = -9999)
 transform_asc_file(f, "data/model_input/maps/Rabbit_HabitatMap_NCsuitability.txt")
 transform_asc_file(fc, "data/model_input/maps/Rabbit_HabitatMap_NCsuitability_calibration.txt")
 
+# Binary versions read by the rabbit model (much faster than the text files)
+raster_to_model_bin(f, "data/model_input/maps/Rabbit_HabitatMap_NCsuitability.bin")
+raster_to_model_bin(fc, "data/model_input/maps/Rabbit_HabitatMap_NCsuitability_calibration.bin")
+
 
 lapply(suit_files, function(x) {
   r <- rast(x)
@@ -375,9 +360,10 @@ lapply(suit_files, function(x) {
   
   writeRaster(r, f, datatype = "INT2S", overwrite = TRUE, NAflag = -9999)
   
-  finput <- gsub("results/predicted_suitability", "data/model_input/maps", tools::file_path_sans_ext(x))
+  finput <- gsub("results/predicted_suitability", "data/model_input/maps/suitability", tools::file_path_sans_ext(x))
   finput <- paste0(finput, ".txt")
   
   transform_asc_file(f, finput)
+  raster_to_model_bin(f, sub("\\.txt$", ".bin", finput))
 })
 

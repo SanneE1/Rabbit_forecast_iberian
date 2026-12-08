@@ -1,6 +1,8 @@
 
 library(dplyr)
 
+source("R/write_model_binary.R")
+
 ##------------------------------------------------------------------------------------------------------------
 ## Use downloaded data to calculate breeding months and consecutive dry months
 ##------------------------------------------------------------------------------------------------------------
@@ -211,7 +213,11 @@ calculate_BM_cDM <- function(download_location,
     # Write results
     write.table(breed_df, breeding_file, quote = FALSE, row.names = FALSE)
     write.table(dry_df, dry_months_file, quote = FALSE, row.names = FALSE)
-    
+
+    # Binary versions read by the rabbit model (much faster than the text files)
+    climate_df_to_model_bin(breed_df, sub("\\.txt$", ".bin", breeding_file))
+    climate_df_to_model_bin(dry_df, sub("\\.txt$", ".bin", dry_months_file))
+
     breed_df <- breed_df_empty
     dry_df <- dry_df_empty
     
@@ -221,4 +227,48 @@ calculate_BM_cDM <- function(download_location,
   
   
   
+}
+
+##------------------------------------------------------------------------------------------------------------
+## Cut climate files for a smaller grid out of the files for a larger grid
+##------------------------------------------------------------------------------------------------------------
+# Both grids need the same resolution and cell alignment, e.g. the calibration
+# area, which is a crop of the peninsula map. Column and row numbers in the
+# output refer to the smaller grid, so they match its habitat maps. Writes the
+# text files and the binary files read by the rabbit model.
+
+crop_climate_files <- function(input_dir,
+                               output_dir,
+                               grid_from,   # raster file of the larger grid (e.g. peninsula template)
+                               grid_to,     # raster file of the smaller grid (e.g. calibration template)
+                               years) {
+
+  r_from <- terra::rast(grid_from)
+  r_to   <- terra::rast(grid_to)
+
+  col_off <- (terra::xmin(r_to) - terra::xmin(r_from)) / terra::xres(r_to)
+  row_off <- (terra::ymax(r_from) - terra::ymax(r_to)) / terra::yres(r_to)
+
+  if (any(terra::res(r_from) != terra::res(r_to)) ||
+      col_off %% 1 != 0 || row_off %% 1 != 0 || col_off < 0 || row_off < 0 ||
+      col_off + terra::ncol(r_to) > terra::ncol(r_from) ||
+      row_off + terra::nrow(r_to) > terra::nrow(r_from)) {
+    stop("grid_to is not an aligned crop of grid_from")
+  }
+
+  if (!dir.exists(output_dir)) {dir.create(output_dir, recursive = TRUE)}
+
+  for (yr in years) {
+    for (v in c("breeding_months", "consecutive_dry_months")) {
+      df <- data.table::fread(file.path(input_dir, paste0(v, "_", yr, ".txt")))
+      df <- df[col > col_off & col <= col_off + terra::ncol(r_to) &
+                 row > row_off & row <= row_off + terra::nrow(r_to)]
+      df[, `:=`(col = col - col_off, row = row - row_off)]
+
+      out_file <- file.path(output_dir, paste0(v, "_", yr, ".txt"))
+      write.table(df, out_file, quote = FALSE, row.names = FALSE)
+      climate_df_to_model_bin(as.data.frame(df), sub("\\.txt$", ".bin", out_file),
+                              ncols = terra::ncol(r_to), nrows = terra::nrow(r_to))
+    }
+  }
 }
